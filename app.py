@@ -11,13 +11,14 @@ import pygame
 app = Flask(__name__)
 UPLOAD_FOLDER = 'uploads'
 MATCH_FOLDER = 'matches'
+DB_FOLDER = 'known_criminals'
+
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(MATCH_FOLDER, exist_ok=True)
+os.makedirs(DB_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
-DB_FOLDER = 'known_criminals'
 detections = []  # Store detections for table
-
 pygame.mixer.init()
 
 # ------------------------------
@@ -71,7 +72,6 @@ def generate_webcam():
                 })
                 if len(detections) > 100:
                     detections.pop(0)
-
             else:
                 cv2.putText(frame, "No Match", (20, 30),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
@@ -82,10 +82,10 @@ def generate_webcam():
                         cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
 
         _, buffer = cv2.imencode('.jpg', frame)
-        frame = buffer.tobytes()
+        frame_bytes = buffer.tobytes()
 
         yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+               b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
 
         time.sleep(1)
 
@@ -125,7 +125,6 @@ def generate_uploaded_video_stream(filepath):
                 confidence = (1 - distance) * 100
                 confidence_str = f"{confidence:.2f}"
 
-                # ✅ Get video playback time (not PC time)
                 video_time_sec = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
                 timestamp = time.strftime('%H:%M:%S', time.gmtime(video_time_sec))
 
@@ -150,7 +149,6 @@ def generate_uploaded_video_stream(filepath):
                 })
                 if len(detections) > 100:
                     detections.pop(0)
-
             else:
                 cv2.putText(frame, "No Match", (20, 30),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
@@ -161,10 +159,10 @@ def generate_uploaded_video_stream(filepath):
                         cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
 
         _, buffer = cv2.imencode('.jpg', frame)
-        frame = buffer.tobytes()
+        frame_bytes = buffer.tobytes()
 
         yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+               b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
 
         frame_num += 1
         time.sleep(1)
@@ -179,18 +177,23 @@ def generate_uploaded_video_stream(filepath):
 def index():
     return render_template('index.html')
 
+
 @app.route('/webcam')
 def webcam():
     return render_template('webcam.html')
+
 
 @app.route('/video_feed')
 def video_feed():
     return Response(generate_webcam(), mimetype='multipart/x-mixed-replace; boundary=frame')
 
+
 @app.route('/uploaded_video_feed/<filename>')
 def uploaded_video_feed(filename):
     filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-    return Response(generate_uploaded_video_stream(filepath), mimetype='multipart/x-mixed-replace; boundary=frame')
+    return Response(generate_uploaded_video_stream(filepath),
+                    mimetype='multipart/x-mixed-replace; boundary=frame')
+
 
 @app.route('/upload', methods=['POST'])
 def upload():
@@ -207,6 +210,7 @@ def upload():
 
     return render_template('stream_video.html', filename=filename)
 
+
 @app.route('/search', methods=['GET'])
 def search():
     query = request.args.get('name', '').lower()
@@ -216,14 +220,17 @@ def search():
             matches.append(file)
     return render_template('search_results.html', results=matches, query=query)
 
+
 @app.route('/detections')
 def get_detections():
     return jsonify(detections)
+
 
 @app.route('/clear_detections', methods=['POST'])
 def clear_detections():
     detections.clear()
     return jsonify({"status": "cleared"})
+
 
 # ------------------------------
 # Run Flask
